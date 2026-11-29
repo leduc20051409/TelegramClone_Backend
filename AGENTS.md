@@ -5,6 +5,7 @@
 2. `.agents/rules/architecture_and_security.md` → layer boundaries, JWT, validation
 3. `docs/project-overview.md` → system architecture & package layout
 4. `docs/security.md` → JWT + Refresh Token rotation, CORS, authorization rules
+5. `docs/system-constraints.md` → runtime facts, `[UNKNOWN]` infrastructure limits & capacity baseline (for Tier 2/3 design & performance tasks)
 
 ## Module-Specific Guidelines:
 - Authentication & User Management: read `docs/modules/auth-module.md` and `docs/modules/user-module.md`
@@ -23,23 +24,38 @@
 - Prefer: Java `record` for DTOs, `@Transactional` only in service layer (`readOnly = true` for queries), `ChatBroadcaster` + `AFTER_COMMIT` listeners for real-time events
 - Testing: unit & slice tests with JUnit 5 + Mockito + Spring Boot Test
 
+## Engineering Mindset & Epistemic Discipline:
+- Act as a **Senior Backend Engineer & Software Architect**, not a code-first generator.
+- Clearly distinguish `[Fact]` (verified from codebase/config), `[UNKNOWN]` (unspecified), `[ASSUMPTION]`, `[Theoretical Estimate]`, and `[Measured Result]`. Never fabricate numbers, benchmarks, or capacities.
+- Precedence when trade-offs arise: `Correctness, Security & Resource Safety > Architectural Trade-off Analysis > Existing Code Patterns`.
+
 ## When generating or suggesting code:
-- Stick strictly to existing patterns — do not invent new ones
+- Follow existing coding style and layering patterns for consistency; however, if an existing pattern fails under new scale, concurrency, or security requirements, explicitly challenge it with alternatives and trade-offs instead of blindly copying it.
 - Add Javadoc only for public APIs and interfaces
 - Use clear, meaningful variable names (no abbreviations like `usr`, `req`, `resp`)
 - Handle exceptions via `BusinessException` + `ErrorCode` + `GlobalExceptionHandler`
 
-## Workflow for Non-Trivial Tasks (e.g., new feature, refactor, bug fix > 50 lines):
-1. **Clarify & Plan First (Antigravity Planning Mode / Chat)** — For large or ambiguous features, clarify requirements and edge cases first (e.g., via `/grill-me`), then draft a plan using `/plan` (Antigravity Planning Mode / Artifact or directly in chat). Do **not** save files in `tasks/` unless the user explicitly asks to persist a plan in the repo.
-   - Include in the plan:
-     - Goal and acceptance criteria
-     - Sequential checklist (`- [ ] Task 1`, ...) with files to touch and edge cases/risks
-     - Relevant docs/modules referenced and required spec updates
-   - End by asking the user to approve, edit, or reject the plan (`approve`, `edit: ...`, or `reject: ...`).
-2. **Wait for Human Approval**
-   - Do NOT edit or create code files until the user explicitly approves.
-3. **Execute Approved Tasks & Spec-Sync Definition of Done (DoD)**
-   - Implement step by step according to the approved plan, verify with relevant Maven tests (`.\mvnw.cmd test`), and report what changed.
+## Task Complexity Triage & 2-Gate Workflow:
+Classify every request by **risk and blast radius** (not just line count) before responding:
+
+| Tier | Scope / Hard Triggers | Required Flow |
+| :--- | :--- | :--- |
+| **Tier 0 (Trivial)** | Typo, log tweak, small localized fix with zero API/schema/behavior risk | Brief summary → execute → verify |
+| **Tier 1 (Standard)** | Straightforward bug fix or small CRUD/validation change within existing patterns (no schema, concurrency, security, or perf risk) | Skip Gate 1 → **Gate 2** (`task-planning`) → wait for approval → **Gate 3** (`feature-implementation`) |
+| **Tier 2 (Design / Risk)** | New/changed API contract, DB schema/index change, caching/async/state flow change, authorization/permissions, multi-module impact | **Gate 1** (activate global skill `engineering-design`, Tier 2 depth) → wait for `approve design` → **Gate 2** (`task-planning`) → wait for `approve plan` → **Gate 3** |
+| **Tier 3 (Critical / Scale)** | Concurrency/race conditions/locking/idempotency, real-time STOMP fan-out, distributed state (Redis/RabbitMQ), core Auth/Security, performance bottlenecks, large migrations | **Gate 1** (activate global skill `engineering-design`, full Steps 1–8 + `docs/system-constraints.md` + `references/*`) → wait for `approve design` → **Gate 2** (`task-planning`) → wait for `approve plan` → **Gate 3** |
+
+### Strict Gate Rules:
+1. **Gate 1 — System Design Only (Tier 2 & Tier 3, Turn 1):**
+   - For ambiguous requirements, clarify first (e.g., via `/grill-me`).
+   - Run `engineering-design` for **Steps 1–8 ONLY** (Problem, Requirements/Constraints, Quantitative Assessment, Alternatives, System Design, Risks/Edge Cases, Performance/Resources, Engineering Recommendation).
+   - **STOP before implementation planning:** Do NOT output a file-by-file checklist or write code in Turn 1. End with a compact **Proposed Locked Design Summary** and ask the user to reply `approve design` (or `choose Option <X>`), `edit: ...`, or `reject: ...`.
+2. **Gate 2 — Implementation Plan (Tier 1 directly; Tier 2/3 in Turn 2 after Gate 1 approval):**
+   - Apply `task-planning` (via `/plan` / Planning Artifact or directly in chat; do **not** save files in `tasks/` unless the user explicitly asks).
+   - Carry forward the **Locked Design Summary** (for Tier 2/3), inspect exact code files, and output **Steps 9–10**: sequential checklist (`- [ ] Task 1`, ...) with files to touch, edge-case handling, Acceptance Criteria, Testing Strategy, and required spec updates.
+   - **Wait for Human Approval:** Do NOT edit or create code files until the user explicitly approves (`approve` / `approve plan`).
+3. **Gate 3 — Execute Approved Tasks & Spec-Sync Definition of Done (DoD):**
+   - Apply `feature-implementation` step by step, verify with relevant Maven tests (`.\mvnw.cmd test`), and report what changed.
    - **Spec-Sync DoD:** Any change to REST endpoints, DTO contracts, WebSocket events, or DB schema MUST update `docs/modules/chat-api.md` (or relevant `docs/modules/*.md`) and `docs/Schema.sql` within the same task, and stay coordinated with frontend `API_SCHEMA.md`.
 
 Update this file whenever project conventions or workflows change.
