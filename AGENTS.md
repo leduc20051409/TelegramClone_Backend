@@ -30,15 +30,16 @@
 - Handle exceptions via `BusinessException` + `ErrorCode` + `GlobalExceptionHandler`
 
 ## Workflow for Non-Trivial Tasks (e.g., new feature, refactor, bug fix > 50 lines):
-1. **Plan First (in chat, NO file creation)** — Do NOT generate application code or create files in `tasks/` unless the user explicitly asks to save a file.
-   - Present the plan directly in your chat reply, including:
+1. **Clarify & Plan First (Antigravity Planning Mode / Chat)** — For large or ambiguous features, clarify requirements and edge cases first (e.g., via `/grill-me`), then draft a plan using `/plan` (Antigravity Planning Mode / Artifact or directly in chat). Do **not** save files in `tasks/` unless the user explicitly asks to persist a plan in the repo.
+   - Include in the plan:
      - Goal and acceptance criteria
      - Sequential checklist (`- [ ] Task 1`, ...) with files to touch and edge cases/risks
-     - Relevant docs/modules referenced
-   - End by asking the user to reply `approve`, `edit: ...`, or `reject: ...`.
+     - Relevant docs/modules referenced and required spec updates
+   - End by asking the user to approve, edit, or reject the plan (`approve`, `edit: ...`, or `reject: ...`).
 2. **Wait for Human Approval**
    - Do NOT edit or create code files until the user explicitly approves.
-3. **Execute Approved Tasks**
-   - Implement step by step according to the approved plan, verify with relevant tests, and report what changed.
+3. **Execute Approved Tasks & Spec-Sync Definition of Done (DoD)**
+   - Implement step by step according to the approved plan, verify with relevant Maven tests (`.\mvnw.cmd test`), and report what changed.
+   - **Spec-Sync DoD:** Any change to REST endpoints, DTO contracts, WebSocket events, or DB schema MUST update `docs/modules/chat-api.md` (or relevant `docs/modules/*.md`) and `docs/Schema.sql` within the same task, and stay coordinated with frontend `API_SCHEMA.md`.
 
 Update this file whenever project conventions or workflows change.
