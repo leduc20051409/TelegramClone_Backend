@@ -25,6 +25,8 @@
 | Refresh Token TTL | `7 days` (`604800000 ms`, configurable via `JWT_REFRESH_EXPIRATION`) | `src/main/resources/application.yaml` |
 | Hibernate DDL Strategy | `validate` (prod), `update` (dev) | `application-prod.yml`, `application-dev.yaml` |
 | Large Channel Topic Threshold | `> 1000` active members switches from `/user/queue/chat` to `/topic/channels/{id}` | `StompChatBroadcaster.java` |
+| Notification Queue & Batching | `@Async` after-commit dispatch (`NotificationEventListener`), Redis collapse lock (10s), FCM multicast batch `500` | `application.yaml`, `NotificationPushService.java` |
+| Notification Worker Isolation | Spring Boot native `spring.task.execution.pool` (`core=2`, `max=4`, `queue=100`); DB read closed before Redis/FCM I/O | `application.yaml`, `NotificationPushService.java` |
 
 ---
 
@@ -34,17 +36,17 @@
 
 | Component | Parameter | Configured / Actual Value | Notes |
 | :--- | :--- | :--- | :--- |
-| **Deployment Topology** | App instance count & scaling model | `[UNKNOWN]` | Single node vs multi-instance (note: in-memory simple STOMP broker vs external broker relay) |
-| **App Server** | CPU (vCPU) | `[UNKNOWN]` | — |
-| **App Server** | RAM | `[UNKNOWN]` | — |
+| **Deployment Topology** | App instance count & scaling model | Single shared VPS (~2 GB RAM) `[Fact]` | App + PostgreSQL 16 + Redis 7 co-located on 1 host (`docker-compose.yml`) |
+| **App Server** | CPU (vCPU) | `[UNKNOWN]` | `[ASSUMPTION]` 1–2 vCPU |
+| **App Server** | RAM | ~2 GB total VPS RAM `[Fact]` | Shared across OS, JVM, PostgreSQL, Redis |
 | **App Server** | Disk & IOPS | `[UNKNOWN]` | — |
 | **App Server** | Network bandwidth | `[UNKNOWN]` | — |
-| **JVM** | Heap (`-Xms` / `-Xmx`) & GC | `[UNKNOWN]` | Not explicitly configured in repo |
-| **Web Server (Tomcat)** | `server.tomcat.threads.max` / `max-connections` | `[UNKNOWN]` | Currently unset in `application*.yaml` (uses Spring Boot defaults) |
-| **DB Pool (HikariCP)** | `spring.datasource.hikari.maximum-pool-size` | `[UNKNOWN]` | Currently unset in `application*.yaml` (uses HikariCP default `10`) |
-| **PostgreSQL** | CPU / RAM / Storage limit | `[UNKNOWN]` | — |
-| **PostgreSQL** | `max_connections` / `shared_buffers` | `[UNKNOWN]` | Currently unset in `docker-compose.yml` |
-| **Redis** | RAM / `maxmemory` / eviction policy | `[UNKNOWN]` | Currently unset in `docker-compose.yml` |
+| **JVM** | Heap (`-Xms` / `-Xmx`) & GC | `-Xms256m -Xmx576m` (`JAVA_TOOL_OPTIONS`) | Configured in `docker-compose.yml` (~850–950 MB total RSS budget) |
+| **Web Server (Tomcat)** | `server.tomcat.threads.max` / `max-connections` | Spring Boot defaults | `[UNKNOWN]` tuned cap |
+| **DB Pool (HikariCP)** | `spring.datasource.hikari.maximum-pool-size` | `10` (`DB_POOL_MAX_SIZE`, `min-idle=2`, timeout `5000ms`) | `application.yaml`; notification worker capped at 1–2 connections |
+| **PostgreSQL** | CPU / RAM / Storage limit | `shared_buffers=256MB`, `work_mem=4MB` | Configured in `docker-compose.yml` (~350–400 MB budget) |
+| **PostgreSQL** | `max_connections` | `30` | Configured in `docker-compose.yml` |
+| **Redis** | RAM / `maxmemory` / eviction policy | `160mb` / `volatile-lru` / `appendonly yes` | Configured in `docker-compose.yml` (`volatile-lru` protects `notif:due` ZSET without TTL) |
 | **RabbitMQ / Mail** | Queue limits / SMTP provider rate limits | `[UNKNOWN]` | — |
 | **Cloudinary** | Storage / bandwidth / upload quota | `[UNKNOWN]` | — |
 
@@ -89,4 +91,4 @@
 
 | Date | Context / Feature | Assumption (`[ASSUMPTION]`) | Status (Unverified / Confirmed / Replaced) |
 | :--- | :--- | :--- | :--- |
-| *(none yet)* | — | — | — |
+| 2026-12-04 | Notification System (v2) | Shared VPS runs 1–2 vCPU, ~2 GB RAM; safe capacity envelope ~1K–3K DAU (upper ~5K DAU) with FCM multicast, 40 msg/DAU/day, avg fan-out ~33, ~5% offline push conversion | Confirmed (2GB shared VPS, FCM, HTTPS, message-only) / Scale metrics Unverified until load-tested |

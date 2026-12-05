@@ -8,10 +8,12 @@ import com.leanhduc.telegramclone.dto.conversation.UpdateConversationRequest;
 import com.leanhduc.telegramclone.dto.conversation.UpdateDefaultPermissionsRequest;
 import com.leanhduc.telegramclone.dto.conversation.UpdateMemberPermissionsRequest;
 import com.leanhduc.telegramclone.dto.conversation.UpdateAdminPermissionsRequest;
+import com.leanhduc.telegramclone.dto.conversation.UpdateMuteRequest;
 import com.leanhduc.telegramclone.dto.conversation.UpdateRoleRequest;
 import com.leanhduc.telegramclone.dto.conversation.ConversationResponse;
 import com.leanhduc.telegramclone.dto.conversation.SetSlowModeRequest;
 import com.leanhduc.telegramclone.dto.conversation.SlowModeStatusResponse;
+import com.leanhduc.telegramclone.dto.notification.ConversationMuteResponse;
 import com.leanhduc.telegramclone.dto.user.UserDto;
 import com.leanhduc.telegramclone.service.conversation.IConversationService;
 import com.leanhduc.telegramclone.service.message.IMessageService;
@@ -139,14 +141,20 @@ public class ConversationController {
     }
 
     @PutMapping("/{conversationId}/members/me/mute")
-    public ResponseEntity<Void> updateMemberMute(
+    public ResponseEntity<ConversationMuteResponse> updateMemberMute(
             @PathVariable UUID conversationId,
-            @RequestParam boolean isMuted,
+            @RequestParam(required = false) Boolean isMuted,
+            @RequestBody(required = false) UpdateMuteRequest request,
             Principal principal
     ) {
         UUID requesterId = UUID.fromString(principal.getName());
-        conversationService.updateMemberMute(requesterId, conversationId, isMuted);
-        return ResponseEntity.ok().build();
+        UpdateMuteRequest effectiveRequest = request != null
+                ? request
+                : new UpdateMuteRequest(isMuted, null, null);
+        ConversationMuteResponse response = conversationService.updateMemberMute(
+                requesterId, conversationId, effectiveRequest
+        );
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/{conversationId}/views")

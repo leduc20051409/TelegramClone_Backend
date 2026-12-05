@@ -78,6 +78,8 @@ All WebSocket events pushed to `/user/queue/chat` or `/topic/channels/{conversat
 - `INVITE_LINK_UPDATED`: Delivered when an invite link is created, updated, used, or revoked.
 - `TYPING`: Broadcast when a user starts or stops typing.
 - `USER_PRESENCE_CHANGED`: Broadcast when a user transitions online/offline.
+- `NOTIFICATION_SETTINGS_UPDATED`: Sent to `/user/queue/chat` when the user updates notification preferences (multi-tab sync).
+- `CONVERSATION_MUTE_UPDATED`: Sent to `/user/queue/chat` when the user mutes/unmutes a conversation or muted contact (multi-tab sync).
 - `ERROR`: Delivered to the caller on WebSocket authorization/validation errors.
 
 ---
@@ -159,7 +161,24 @@ All WebSocket events pushed to `/user/queue/chat` or `/topic/channels/{conversat
 - **POST** `/api/conversations/{conversationId}/leave`: Leave conversation -> `200 OK`
 - **DELETE** `/api/conversations/{conversationId}/members/{userId}`: Remove member (Admin/Owner only) -> `200 OK`
 - **PUT** `/api/conversations/{conversationId}/members/{userId}/role`: Change role (`{ "role": "MEMBER | ADMIN | OWNER" }`) -> `200 OK`
-- **PUT** `/api/conversations/{conversationId}/members/me/mute?isMuted=true`: Mute/unmute notifications -> `200 OK`
+- **PUT** `/api/conversations/{conversationId}/members/me/mute`: Mute or unmute notifications for the current user (`ConversationResponse` includes `isMuted` and `mutedUntil`) -> `ConversationMuteResponse`
+  - **Request Body (`UpdateMuteRequest`, optional)** or legacy query param `?isMuted=true`:
+    ```json
+    {
+      "isMuted": true,
+      "durationSeconds": 3600,
+      "mutedUntil": null
+    }
+    ```
+    - `durationSeconds`: `> 0` for timed mute (e.g. `3600` = 1h, `28800` = 8h, `172800` = 2 days), `-1` for permanent mute (`9999-12-31T00:00:00Z`), `0` to unmute.
+  - **Response (`ConversationMuteResponse`):**
+    ```json
+    {
+      "conversationId": "550e8400-e29b-41d4-a716-446655440000",
+      "isMuted": true,
+      "mutedUntil": "2026-12-04T10:55:00Z"
+    }
+    ```
 
 ### 4.6 Channel Post Views & Message Pinning
 - **POST** `/api/conversations/{conversationId}/views`: Record unique post views (`{ "messageIds": [101, 102] }`) -> `200 OK`
@@ -287,3 +306,38 @@ All WebSocket events pushed to `/user/queue/chat` or `/topic/channels/{conversat
 - **GET** `/api/contacts/{contactId}`: Contact detail -> `ContactResponse`
 - **PATCH** `/api/contacts/{contactId}`: Update alias, mute, or block status (`UpdateContactRequest`) -> `200 OK`
 - **DELETE** `/api/contacts/{contactId}`: Remove contact -> `204 No Content`
+
+---
+
+## 11. REST API - Notification Settings (`/api/users/me/notification-settings`)
+
+- **GET** `/api/users/me/notification-settings`: Get current user's notification preferences (returns defaults if not customized yet) -> `NotificationSettingsDto`
+- **PUT** `/api/users/me/notification-settings`: Partially or fully update notification preferences (broadcasts `NOTIFICATION_SETTINGS_UPDATED` to `/user/queue/chat`) -> `NotificationSettingsDto`
+  - **Payload (`NotificationSettingsDto` / `UpdateNotificationSettingsRequest`):**
+    ```json
+    {
+      "privateEnabled": true,
+      "groupEnabled": true,
+      "channelEnabled": true,
+      "soundEnabled": true,
+      "previewEnabled": true,
+      "desktopEnabled": true,
+      "muteMentionOverride": true
+    }
+    ```
+
+---
+
+## 12. REST API - Offline Push Tokens (`/api/push/tokens`)
+
+- **POST** `/api/push/tokens`: Register or reassign an FCM device token (`RegisterPushTokenRequest`) -> `200 OK`
+  - **Request Body:**
+    ```json
+    {
+      "token": "fcm_registration_token_string",
+      "platform": "WEB",
+      "deviceInfo": "Chrome on Windows"
+    }
+    ```
+  - **Behavior:** Upserts by `token` (transfers ownership to the authenticated user on shared browsers) and caps stored tokens at 10 per user (evicting oldest `last_seen_at`).
+- **DELETE** `/api/push/tokens`: Unregister an FCM token on logout (`UnregisterPushTokenRequest` body `{ "token": "..." }` or query param `?token=...`) -> `204 No Content`

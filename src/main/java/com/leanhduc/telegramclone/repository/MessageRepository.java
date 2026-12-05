@@ -2,6 +2,7 @@ package com.leanhduc.telegramclone.repository;
 
 import com.leanhduc.telegramclone.model.Message;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,6 +19,9 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
         List<Message> findByConversationIdAndDeletedFalseOrderByIdDesc(UUID conversationId, Pageable pageable);
 
         Optional<Message> findByIdAndConversationId(Long id, UUID conversationId);
+
+        @EntityGraph(attributePaths = {"conversation", "sender"})
+        Optional<Message> findWithConversationAndSenderById(Long id);
 
         Optional<Message> findBySenderIdAndClientMessageId(UUID senderId, String clientMessageId);
 

@@ -5,12 +5,30 @@ app:
   cookie:
     secure: ${COOKIE_SECURE:true}
     same-site: ${COOKIE_SAME_SITE:Lax}
+  notification:
+    collapse-ttl-seconds: ${NOTIFICATION_COLLAPSE_TTL_SECONDS:10}
+    batch-size: ${NOTIFICATION_BATCH_SIZE:500}
+    max-tokens-per-user: ${NOTIFICATION_MAX_TOKENS_PER_USER:10}
+    fcm:
+      enabled: ${FCM_ENABLED:false}
+      credentials-path: ${FCM_CREDENTIALS_PATH:}
+      credentials-json: ${FCM_CREDENTIALS_JSON:}
 
 spring:
   application:
     name: Telegram Clone
+  task:
+    execution:
+      pool:
+        core-size: 2
+        max-size: 4
+        queue-capacity: 100
   datasource:
     driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: 5000
   cache:
     type: redis
   servlet:

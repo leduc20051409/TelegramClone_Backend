@@ -76,7 +76,11 @@ public enum ErrorCode {
 
     // ================= SLOW MODE =================
     SLOW_MODE_ACTIVE("Slow mode is active. Please wait before sending another message", HttpStatus.TOO_MANY_REQUESTS),
-    SLOW_MODE_NOT_SUPPORTED("Slow mode is only supported in group conversations", HttpStatus.BAD_REQUEST);
+    SLOW_MODE_NOT_SUPPORTED("Slow mode is only supported in group conversations", HttpStatus.BAD_REQUEST),
+
+    // ================= NOTIFICATION & PUSH =================
+    INVALID_PUSH_TOKEN("Invalid push token", HttpStatus.BAD_REQUEST),
+    INVALID_MUTE_DURATION("Mute duration must be positive, 0 to unmute, or -1 for permanent mute", HttpStatus.BAD_REQUEST);
 
     private final String message;
     private final HttpStatus status;

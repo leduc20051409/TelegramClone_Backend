@@ -83,6 +83,7 @@ create table conversation_members (
   joined_at timestamptz default now(),  
   left_at timestamptz,  
   is_muted boolean not null default false,  
+  muted_until timestamptz,
   settings jsonb,  
   primary key (conversation_id, user_id)  
 );  
@@ -257,6 +258,31 @@ create table discussion_thread_links (
 );
 create index idx_dtl_channel_post on discussion_thread_links(channel_post_message_id);
 create index idx_dtl_group_root on discussion_thread_links(group_root_message_id);
+
+-- user_notification_settings (1-1 lazy settings per user)
+create table user_notification_settings (
+  user_id uuid primary key references users(id) on delete cascade,
+  private_enabled boolean not null default true,
+  group_enabled boolean not null default true,
+  channel_enabled boolean not null default true,
+  sound_enabled boolean not null default true,
+  preview_enabled boolean not null default true,
+  desktop_enabled boolean not null default true,
+  mute_mention_override boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
+-- push_tokens (FCM registration tokens for Web / Android / iOS, capped at 10 per user)
+create table push_tokens (
+  id uuid primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  token text not null unique,
+  platform varchar(16) not null,
+  device_info text,
+  created_at timestamptz default now(),
+  last_seen_at timestamptz not null default now()
+);
+create index idx_push_tokens_user on push_tokens(user_id);
 
 -- example autovacuum tuning for high-update candidate tables  
 alter table unread_counters set (autovacuum_vacuum_scale_factor = 0.01, autovacuum_vacuum_threshold = 50);  

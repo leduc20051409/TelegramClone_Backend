@@ -3,7 +3,9 @@ package com.leanhduc.telegramclone.service.conversation;
 import com.leanhduc.telegramclone.dto.conversation.*;
 import com.leanhduc.telegramclone.dto.media.MediaAttachmentDto;
 import com.leanhduc.telegramclone.dto.message.ChatMessageResponse;
+import com.leanhduc.telegramclone.dto.notification.ConversationMuteResponse;
 import com.leanhduc.telegramclone.dto.user.UserDto;
+import com.leanhduc.telegramclone.event.ConversationMuteUpdatedEvent;
 import com.leanhduc.telegramclone.exception.BusinessException;
 import com.leanhduc.telegramclone.exception.ErrorCode;
 import com.leanhduc.telegramclone.mapper.ConversationMapper;
@@ -31,6 +33,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -55,6 +58,7 @@ public class ConversationService implements IConversationService {
     private final ApplicationEventPublisher eventPublisher;
     private final IPermissionService permissionService;
     private final RedisTemplate<String, String> redisTemplate;
+    private final ContactRepository contactRepository;
 
     @Override
     @Transactional
@@ -457,9 +461,68 @@ public class ConversationService implements IConversationService {
     @Override
     @Transactional
     public void updateMemberMute(UUID requesterId, UUID conversationId, boolean isMuted) {
+        updateMemberMute(requesterId, conversationId, new UpdateMuteRequest(isMuted, null, null));
+    }
+
+    @Override
+    @Transactional
+    public ConversationMuteResponse updateMemberMute(UUID requesterId, UUID conversationId, UpdateMuteRequest request) {
+        Conversation conversation = getConversationOrThrow(conversationId);
         ConversationMember requesterMember = getActiveMemberOrThrow(conversationId, requesterId);
-        requesterMember.setMuted(isMuted);
+
+        Instant now = Instant.now();
+        Instant targetMutedUntil;
+        boolean effectivelyMuted;
+
+        if (request != null && request.mutedUntil() != null) {
+            if (request.mutedUntil().isAfter(now)) {
+                targetMutedUntil = request.mutedUntil();
+                effectivelyMuted = true;
+            } else {
+                targetMutedUntil = null;
+                effectivelyMuted = false;
+            }
+        } else if (request != null && request.durationSeconds() != null) {
+            long durationSeconds = request.durationSeconds();
+            if (durationSeconds == -1L) {
+                targetMutedUntil = ConversationMember.PERMANENT_MUTE_UNTIL;
+                effectivelyMuted = true;
+            } else if (durationSeconds == 0L) {
+                targetMutedUntil = null;
+                effectivelyMuted = false;
+            } else if (durationSeconds > 0L) {
+                targetMutedUntil = now.plusSeconds(durationSeconds);
+                effectivelyMuted = true;
+            } else {
+                throw new BusinessException(ErrorCode.INVALID_MUTE_DURATION);
+            }
+        } else if (request != null && Boolean.TRUE.equals(request.isMuted())) {
+            targetMutedUntil = ConversationMember.PERMANENT_MUTE_UNTIL;
+            effectivelyMuted = true;
+        } else {
+            targetMutedUntil = null;
+            effectivelyMuted = false;
+        }
+
+        requesterMember.setMuted(effectivelyMuted);
+        requesterMember.setMutedUntil(targetMutedUntil);
         memberRepository.save(requesterMember);
+
+        if (conversation.getType() == ConversationType.PRIVATE && contactRepository != null) {
+            memberRepository.findByConversationIdAndLeftAtIsNull(conversationId).stream()
+                    .map(member -> member.getUser().getId())
+                    .filter(id -> !id.equals(requesterId))
+                    .findFirst()
+                    .flatMap(partnerId -> contactRepository.findByIdOwnerIdAndIdContactId(requesterId, partnerId))
+                    .ifPresent(contact -> {
+                        contact.setMuted(effectivelyMuted);
+                        contactRepository.save(contact);
+                    });
+        }
+
+        ConversationMuteResponse response = new ConversationMuteResponse(conversationId, effectivelyMuted, targetMutedUntil);
+        eventPublisher.publishEvent(new ConversationMuteUpdatedEvent(requesterId, response));
+        return response;
     }
 
     @Override
@@ -733,11 +796,22 @@ public class ConversationService implements IConversationService {
         List<UserDto> participants = getParticipants(conv.getId());
 
         int unreadCount = 0;
+        boolean isMuted = false;
+        Instant mutedUntil = null;
         if (userId != null) {
             Long lastReadMsgId = unreadCounterRepository.findById(new UnreadCounterId(conv.getId(), userId))
                     .map(UnreadCounter::getLastReadMessageId)
                     .orElse(0L);
             unreadCount = (int) messageRepository.countUnreadMessages(conv.getId(), userId, lastReadMsgId);
+
+            Optional<ConversationMember> currentMemberOpt =
+                    memberRepository.findByConversationIdAndUserIdAndLeftAtIsNull(conv.getId(), userId);
+            if (currentMemberOpt.isPresent()) {
+                Instant now = Instant.now();
+                ConversationMember currentMember = currentMemberOpt.get();
+                isMuted = currentMember.isCurrentlyMuted(now);
+                mutedUntil = isMuted ? currentMember.getMutedUntil() : null;
+            }
         }
 
         return new ConversationResponse(
@@ -758,7 +832,9 @@ public class ConversationService implements IConversationService {
                 conv.getUsername(),
                 conv.isPublic(),
                 conv.getLinkedDiscussionGroupId(),
-                conv.getSlowModeDelaySeconds() != null ? conv.getSlowModeDelaySeconds() : 0
+                conv.getSlowModeDelaySeconds() != null ? conv.getSlowModeDelaySeconds() : 0,
+                isMuted,
+                mutedUntil
         );
     }
 

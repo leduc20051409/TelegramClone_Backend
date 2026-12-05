@@ -8,6 +8,7 @@ services:
     env_file:
       - .env
     environment:
+      - JAVA_TOOL_OPTIONS=-Xms256m -Xmx576m
       - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/telegram_clone
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
@@ -17,6 +18,7 @@ services:
 
   db:
     image: postgres:16-alpine
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "work_mem=4MB", "-c", "max_connections=30"]
     environment:
       POSTGRES_DB: telegram_clone
       POSTGRES_USER: ${SPRING_DATASOURCE_USERNAME}
@@ -30,6 +32,7 @@ services:
 
   redis:
     image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "160mb", "--maxmemory-policy", "volatile-lru"]
     ports:
       - "6379:6379"
     volumes:

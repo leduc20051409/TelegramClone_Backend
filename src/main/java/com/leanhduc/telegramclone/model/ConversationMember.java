@@ -44,9 +44,21 @@ public class ConversationMember {
     @Column(name = "left_at")
     private Instant leftAt;
 
+    public static final Instant PERMANENT_MUTE_UNTIL = Instant.parse("9999-12-31T00:00:00Z");
+
     @Column(name = "is_muted", nullable = false)
     @Builder.Default
     private boolean isMuted = false;
+
+    @Column(name = "muted_until")
+    private Instant mutedUntil;
+
+    public boolean isCurrentlyMuted(Instant now) {
+        if (mutedUntil != null) {
+            return mutedUntil.isAfter(now);
+        }
+        return isMuted;
+    }
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
