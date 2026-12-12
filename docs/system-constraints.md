@@ -27,6 +27,7 @@
 | Large Channel Topic Threshold | `> 1000` active members switches from `/user/queue/chat` to `/topic/channels/{id}` | `StompChatBroadcaster.java` |
 | Notification Queue & Batching | `@Async` after-commit dispatch (`NotificationEventListener`), Redis collapse lock (10s), FCM multicast batch `500` | `application.yaml`, `NotificationPushService.java` |
 | Notification Worker Isolation | Spring Boot native `spring.task.execution.pool` (`core=2`, `max=4`, `queue=100`); DB read closed before Redis/FCM I/O | `application.yaml`, `NotificationPushService.java` |
+| Performance Profiling (AOP) | `@LogExecutionTime` + `PerformanceLoggingAspect` (default `200ms`; `saveMessage` `100ms`, `getMessageHistory`/`syncMessages` `150ms`, `uploadFile` `1000ms`; `DEBUG` in dev) | `PerformanceLoggingAspect.java`, `MessageService.java`, `MediaService.java`, `application-dev.yaml` |
 
 ---
 

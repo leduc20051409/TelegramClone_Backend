@@ -9,6 +9,7 @@
 - **Storage:** Cloudinary (Media storage & image hosting)
 - **Email:** Spring Mail (Password reset OTP)
 - **Object Mapping:** MapStruct & Lombok
+- **Cross-Cutting / Profiling:** Spring AOP (`spring-boot-starter-aop`) for method execution-time profiling & slow-operation alerting
 
 ---
 
@@ -17,6 +18,10 @@ Hexagonal & Layered Monolith Architecture (`com.leanhduc.telegramclone`):
 
 ```text
 com.leanhduc.telegramclone
+│
+├── aop/                    # Cross-Cutting Concerns (Spring AOP)
+│   ├── LogExecutionTime.java             # Custom annotation (thresholdMs default 200ms, description)
+│   └── PerformanceLoggingAspect.java     # @Around aspect measuring execution time & warning on slow/failed calls
 │
 ├── config/                 # System Configurations (WebSocket STOMP, Security, CORS, Cloudinary, Scheduling, Beans)
 │
@@ -159,6 +164,11 @@ com.leanhduc.telegramclone
 - `MemberPermission`: Controls member capabilities (`SEND_MESSAGES`, `SEND_MEDIA`, `ADD_USERS`, `PIN_MESSAGES`, etc.).
 - `AdminPermission`: Controls administrative capabilities (`CHANGE_INFO`, `POST_MESSAGES`, `EDIT_MESSAGES`, `DELETE_MESSAGES`, `BAN_USERS`, `INVITE_USERS`, `MANAGE_TOPICS`).
 - Enforced via `PermissionService` before mutations take place.
+
+### 5. Cross-Cutting Performance Profiling (Spring AOP)
+- **Annotation & Aspect:** `@LogExecutionTime` + `PerformanceLoggingAspect` (`@Around` using `System.nanoTime()`, where method-level annotation overrides class-level).
+- **Thresholds & Logging:** Logs `WARN` (`[SLOW EXECUTION]`) when duration `>= thresholdMs` (default `200ms`) or `WARN` (`[EXECUTION FAILED]`) before re-throwing exceptions; logs `DEBUG` (`[EXECUTION TIME]`) otherwise (`com.leanhduc.telegramclone.aop: DEBUG` in `application-dev.yaml`).
+- **Instrumented Hot Paths:** Currently applied to `MessageService` (`saveMessage` `100ms`, `getMessageHistory` `150ms`, `syncMessages` `150ms`) and `MediaService` (`uploadFile` `1000ms`).
 
 ---
 

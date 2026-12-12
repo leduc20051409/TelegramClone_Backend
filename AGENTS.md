@@ -19,7 +19,7 @@
 - Media/Storage: Cloudinary (`MediaService`, `CloudinaryConfig`)
 
 ## Global Rules (apply at all times):
-- Tech stack: Java 21, Spring Boot 3.5, PostgreSQL 16, Redis 7, WebSocket/STOMP, JWT (`jjwt`), MapStruct
+- Tech stack: Java 21, Spring Boot 3.5, PostgreSQL 16, Redis 7, WebSocket/STOMP, JWT (`jjwt`), MapStruct, Spring AOP
 - Layering: `Controller` → `Service` (`I{Domain}Service` + `{Domain}Service`) → `Repository` (Layered Monolith + Internal Event-Driven)
 - Avoid: direct database/WebSocket logic in controllers, broadcasting inside open `@Transactional`, god classes, cyclic dependencies
 - Prefer: Java `record` for DTOs, `@Transactional` only in service layer (`readOnly = true` for queries), `ChatBroadcaster` + `AFTER_COMMIT` listeners for real-time events
