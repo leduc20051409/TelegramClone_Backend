@@ -17,6 +17,7 @@ import com.leanhduc.telegramclone.repository.ConversationMemberRepository;
 import com.leanhduc.telegramclone.repository.ConversationRepository;
 import com.leanhduc.telegramclone.repository.MediaRepository;
 import com.leanhduc.telegramclone.service.conversation.IPermissionService;
+import com.leanhduc.telegramclone.utils.FileSignatureValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,8 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -85,15 +88,21 @@ public class MediaService implements IMediaService {
         }
 
         String normalizedExtension = extension.toLowerCase();
+        FileSignatureValidator.validate(file, contentType, normalizedExtension);
+
         String resourceType = asFile ? "raw" : getResourceType(contentType);
         String uniquePublicId = buildUniquePublicId(originalFilename, resourceType, normalizedExtension);
 
+        Path tempFile = null;
         try {
+            tempFile = Files.createTempFile("tg-upload-", "." + normalizedExtension);
+            file.transferTo(tempFile);
+
             Map<String, Object> uploadOptions = ObjectUtils.asMap(
                     "resource_type", resourceType,
                     "folder", "telegram-clone/" + userId,
                     "public_id", uniquePublicId);
-            Map<String, Object> result = cloudinary.uploader().upload(file.getBytes(), uploadOptions);
+            Map<String, Object> result = cloudinary.uploader().upload(tempFile.toFile(), uploadOptions);
             String secureUrl = (String) result.get("secure_url");
             String storageKey = (String) result.get("public_id");
             Integer width = toInteger(result.get("width"));
@@ -123,6 +132,8 @@ public class MediaService implements IMediaService {
         } catch (IOException e) {
             log.error("Failed to upload file to Cloudinary for user: {}", userId, e);
             throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED);
+        } finally {
+            deleteTempFileQuietly(tempFile);
         }
     }
 
@@ -137,17 +148,21 @@ public class MediaService implements IMediaService {
         if (size > MAX_FILE_SIZE) {
             throw new BusinessException(ErrorCode.FILE_SIZE_EXCEEDED);
         }
-        if (contentType == null || !contentType.startsWith("image/")) {
-            throw new BusinessException(ErrorCode.UNSUPPORTED_FILE_TYPE);
-        }
+        FileSignatureValidator.validateImage(file, contentType);
 
         AvatarTarget target = resolveAvatarTarget(ownerId, targetType, targetId);
         String folder = target.folder();
         String filename = target.filename();
 
+        Path tempFile = null;
         try {
+            String ext = StringUtils.getFilenameExtension(file.getOriginalFilename());
+            String suffix = (ext != null && !ext.isBlank()) ? "." + ext.toLowerCase().replaceAll("[^a-z0-9]", "") : ".img";
+            tempFile = Files.createTempFile("tg-avatar-", suffix);
+            file.transferTo(tempFile);
+
             Map<String, Object> result = cloudinary.uploader().upload(
-                    file.getBytes(),
+                    tempFile.toFile(),
                     ObjectUtils.asMap(
                             "resource_type", "image",
                             "folder", folder,
@@ -192,6 +207,19 @@ public class MediaService implements IMediaService {
         } catch (IOException e) {
             log.error("Failed to upload avatar to Cloudinary for owner: {}", ownerId, e);
             throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED);
+        } finally {
+            deleteTempFileQuietly(tempFile);
+        }
+    }
+
+    private void deleteTempFileQuietly(Path tempFile) {
+        if (tempFile == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(tempFile);
+        } catch (IOException ex) {
+            log.warn("Failed to delete temporary upload file: {}", tempFile.getFileName(), ex);
         }
     }
 

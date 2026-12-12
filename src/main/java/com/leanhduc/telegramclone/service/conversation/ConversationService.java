@@ -758,7 +758,7 @@ public class ConversationService implements IConversationService {
                 u.getId(),
                 u.getUsername(),
                 u.getDisplayName(),
-                u.getEmail(),
+                null,
                 u.getBio(),
                 u.getAvatarMediaId(),
                 u.getRole(),

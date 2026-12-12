@@ -284,6 +284,31 @@ create table push_tokens (
 );
 create index idx_push_tokens_user on push_tokens(user_id);
 
+-- refresh_tokens (stores SHA-256 hex digest of opaque refresh tokens)
+-- One-time migration for existing databases upgrading from plaintext UUID(36):
+--   ALTER TABLE refresh_tokens ALTER COLUMN token TYPE varchar(64);
+--   TRUNCATE TABLE refresh_tokens;
+create table refresh_tokens (
+  token varchar(64) primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  expires_at timestamptz not null,
+  created_at timestamptz not null,
+  revoked boolean not null default false
+);
+create index idx_user_revoked on refresh_tokens(user_id, revoked);
+create index idx_created_at on refresh_tokens(created_at);
+
+-- password_reset_tokens (stores SHA-256 hex digest of reset tokens)
+-- If upgrading an existing database with unused plaintext tokens:
+--   TRUNCATE TABLE password_reset_tokens;
+create table password_reset_tokens (
+  id bigserial primary key,
+  token varchar(255) not null unique,
+  user_id uuid not null references users(id) on delete cascade,
+  expiry_date timestamptz not null,
+  used boolean not null default false
+);
+
 -- example autovacuum tuning for high-update candidate tables  
 alter table unread_counters set (autovacuum_vacuum_scale_factor = 0.01, autovacuum_vacuum_threshold = 50);  
 alter table message_delivery_status set (autovacuum_vacuum_scale_factor = 0.02, autovacuum_vacuum_threshold = 100);  

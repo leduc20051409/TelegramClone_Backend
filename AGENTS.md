@@ -6,6 +6,7 @@
 3. `docs/project-overview.md` → system architecture & package layout
 4. `docs/security.md` → JWT + Refresh Token rotation, CORS, authorization rules
 5. `docs/system-constraints.md` → runtime facts, `[UNKNOWN]` infrastructure limits & capacity baseline (for Tier 2/3 design & performance tasks)
+6. `.agents/rules/testing_standards.md` → test architecture, package mirroring, naming, fixtures, and test hygiene
 
 ## Module-Specific Guidelines:
 - Authentication & User Management: read `docs/modules/auth-module.md` and `docs/modules/user-module.md`
@@ -52,10 +53,10 @@ Classify every request by **risk and blast radius** (not just line count) before
    - **STOP before implementation planning:** Do NOT output a file-by-file checklist or write code in Turn 1. End with a compact **Proposed Locked Design Summary** and ask the user to reply `approve design` (or `choose Option <X>`), `edit: ...`, or `reject: ...`.
 2. **Gate 2 — Implementation Plan (Tier 1 directly; Tier 2/3 in Turn 2 after Gate 1 approval):**
    - Apply `task-planning` (via `/plan` / Planning Artifact or directly in chat; do **not** save files in `tasks/` unless the user explicitly asks).
-   - Carry forward the **Locked Design Summary** (for Tier 2/3), inspect exact code files, and output **Steps 9–10**: sequential checklist (`- [ ] Task 1`, ...) with files to touch, edge-case handling, Acceptance Criteria, Testing Strategy, and required spec updates.
+   - Carry forward the **Locked Design Summary** (for Tier 2/3), inspect exact code files, and output **Steps 9–10**: sequential checklist (`- [ ] Task 1`, ...) with files to touch, edge-case handling, Acceptance Criteria, Testing Strategy with **Test Impact Analysis** (Reuse / Extend / Refactor / Create scaled by Tier per `.agents/rules/testing_standards.md`), and required spec updates.
    - **Wait for Human Approval:** Do NOT edit or create code files until the user explicitly approves (`approve` / `approve plan`).
 3. **Gate 3 — Execute Approved Tasks & Spec-Sync Definition of Done (DoD):**
-   - Apply `feature-implementation` step by step, verify with relevant Maven tests (`.\mvnw.cmd test`), and report what changed.
+   - Apply `feature-implementation` step by step (including **Pre-Test Inspection** and **Post-Implementation Test Hygiene Check** per `.agents/rules/testing_standards.md`), verify with relevant Maven tests (`.\mvnw.cmd test`), and report what changed.
    - **Spec-Sync DoD:** Any change to REST endpoints, DTO contracts, WebSocket events, or DB schema MUST update `docs/modules/chat-api.md` (or relevant `docs/modules/*.md`) and `docs/Schema.sql` within the same task, and stay coordinated with frontend `API_SCHEMA.md`.
 
 Update this file whenever project conventions or workflows change.

@@ -54,6 +54,7 @@ public class AuthController {
         String refreshToken = cookieUtil.getRefreshTokenFromCookie(request);
         AuthResponse authResponse = authService.refreshAccessToken(refreshToken);
         cookieUtil.setRefreshTokenCookie(response, authResponse.getRefreshToken());
+        authResponse.setRefreshToken(null);
 
         return ResponseEntity.ok(authResponse);
     }
@@ -64,7 +65,9 @@ public class AuthController {
             HttpServletRequest request,
             HttpServletResponse response) {
         String refreshToken = cookieUtil.getRefreshTokenFromCookie(request);
-        refreshTokenService.revokeRefreshToken(refreshToken);
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            refreshTokenService.revokeRefreshToken(refreshToken);
+        }
         cookieUtil.clearRefreshTokenCookie(response);
 
         return ResponseEntity.noContent().build();

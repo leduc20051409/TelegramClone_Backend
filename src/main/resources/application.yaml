@@ -5,6 +5,8 @@ app:
   cookie:
     secure: ${COOKIE_SECURE:true}
     same-site: ${COOKIE_SAME_SITE:Lax}
+  swagger:
+    enabled: ${SWAGGER_ENABLED:false}
   notification:
     collapse-ttl-seconds: ${NOTIFICATION_COLLAPSE_TTL_SECONDS:10}
     batch-size: ${NOTIFICATION_BATCH_SIZE:500}
