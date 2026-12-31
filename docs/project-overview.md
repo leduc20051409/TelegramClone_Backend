@@ -9,6 +9,7 @@
 - **Storage:** Cloudinary (Media storage & image hosting)
 - **Email:** Spring Mail (Password reset OTP)
 - **Object Mapping:** MapStruct & Lombok
+- **Cross-Cutting / Profiling:** Spring AOP (`spring-boot-starter-aop`) for method execution-time profiling & slow-operation alerting
 
 ---
 
@@ -17,6 +18,10 @@ Hexagonal & Layered Monolith Architecture (`com.leanhduc.telegramclone`):
 
 ```text
 com.leanhduc.telegramclone
+│
+├── aop/                    # Cross-Cutting Concerns (Spring AOP)
+│   ├── LogExecutionTime.java             # Custom annotation (thresholdMs default 200ms, description)
+│   └── PerformanceLoggingAspect.java     # @Around aspect measuring execution time & warning on slow/failed calls
 │
 ├── config/                 # System Configurations (WebSocket STOMP, Security, CORS, Cloudinary, Scheduling, Beans)
 │
@@ -115,6 +120,7 @@ com.leanhduc.telegramclone
 │   │   └── StompChatBroadcaster.java         # High-perf routing: Topic for Channel > 1000 vs User Queue for members
 │   ├── contact/            # Contact management logic (ContactService)
 │   ├── conversation/       # Conversation, Group, Channel, Slow Mode logic (ConversationService, PermissionService)
+│   │   └── query/          # Pragmatic CQRS read side: ConversationQueryService (3-phase assembler), ConversationInboxReadStore port, LiveSqlInboxReadStore adapter
 │   ├── email/              # Async Email dispatch logic (EmailService)
 │   ├── invite/             # Dynamic invite links logic (ConversationInviteLinkService)
 │   ├── media/              # Media storage pipeline & Cloudinary integration (MediaService)
@@ -160,10 +166,16 @@ com.leanhduc.telegramclone
 - `AdminPermission`: Controls administrative capabilities (`CHANGE_INFO`, `POST_MESSAGES`, `EDIT_MESSAGES`, `DELETE_MESSAGES`, `BAN_USERS`, `INVITE_USERS`, `MANAGE_TOPICS`).
 - Enforced via `PermissionService` before mutations take place.
 
+### 5. Cross-Cutting Performance Profiling (Spring AOP)
+- **Annotation & Aspect:** `@LogExecutionTime` + `PerformanceLoggingAspect` (`@Around` using `System.nanoTime()`, where method-level annotation overrides class-level).
+- **Thresholds & Logging:** Logs `WARN` (`[SLOW EXECUTION]`) when duration `>= thresholdMs` (default `200ms`) or `WARN` (`[EXECUTION FAILED]`) before re-throwing exceptions; logs `DEBUG` (`[EXECUTION TIME]`) otherwise (`com.leanhduc.telegramclone.aop: DEBUG` in `application-dev.yaml`).
+- **Instrumented Hot Paths:** Currently applied to `MessageService` (`saveMessage` `100ms`, `getMessageHistory` `150ms`, `syncMessages` `150ms`) and `MediaService` (`uploadFile` `1000ms`).
+
 ---
 
 ## Global Design Principles & Patterns
 - **Layered Monolith:** Strict hierarchy: `Controller` → `Service` → `Repository` → `Database`. Direct database calls from controllers or cyclic service dependencies are strictly prohibited.
+- **Pragmatic CQRS Inbox Read Path:** `GET /api/conversations` and `GET /api/conversations/{id}` route through `ConversationQueryService` (3-phase assembler: short `@Transactional(readOnly = true)` via `ConversationInboxReadStore` port → Redis Pipeline presence outside DB tx → in-memory merge). `app.inbox.read-store=live-sql` (`LiveSqlInboxReadStore`) uses batched `LATERAL JOIN` / `GROUP BY` SQL projections and splits Summary (`memberCount`, empty `participants`/`pinnedMessages` for GROUP/CHANNEL) from Detail, ready for a drop-in Option 3 `ProjectedInboxReadStore` adapter later.
 - **Primary Keys:** UUID for entities, `BIGINT` identity for messages and counters (optimized for cursor pagination and B-Tree indexing).
 - **Error Handling:** Standardized error codes via `ErrorCode` enum and unified error response structure handled by `GlobalExceptionHandler`.
 - **DTO Immutability:** Java records and Lombok DTOs used exclusively for API communication.

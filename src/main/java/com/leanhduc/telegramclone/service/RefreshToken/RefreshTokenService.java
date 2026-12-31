@@ -8,6 +8,7 @@ import com.leanhduc.telegramclone.model.RefreshToken;
 import com.leanhduc.telegramclone.model.User;
 import com.leanhduc.telegramclone.repository.RefreshTokenRepository;
 import com.leanhduc.telegramclone.repository.UserRepository;
+import com.leanhduc.telegramclone.utils.TokenHashUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,19 +38,20 @@ public class RefreshTokenService implements IRefreshTokenService {
 
         cleanupOldTokensForUser(user);
 
-        String token = UUID.randomUUID().toString();
+        String rawToken = UUID.randomUUID().toString();
+        String tokenHash = TokenHashUtil.sha256Hex(rawToken);
 
         RefreshToken refreshToken = new RefreshToken();
-        refreshToken.setToken(token);
+        refreshToken.setToken(tokenHash);
         refreshToken.setUser(user);
         refreshToken.setCreatedAt(Instant.now());
         refreshToken.setExpiresAt(Instant.now().plusMillis(refreshTokenDurationMs));
         refreshToken.setRevoked(false);
 
         RefreshToken savedToken = refreshTokenRepository.save(refreshToken);
-        log.info("Created refresh token for user: {}", email);
+        log.info("Created refresh token for userId: {}", user.getId());
 
-        return refreshTokenMapper.toResponse(savedToken);
+        return refreshTokenMapper.toResponse(savedToken, rawToken);
     }
 
     private void cleanupOldTokensForUser(User user) {
@@ -71,7 +73,8 @@ public class RefreshTokenService implements IRefreshTokenService {
         if (token == null || token.isBlank()) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "Refresh token is required");
         }
-        RefreshToken refreshToken = refreshTokenRepository.findById(token)
+        String tokenHash = TokenHashUtil.sha256Hex(token);
+        RefreshToken refreshToken = refreshTokenRepository.findById(tokenHash)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "Invalid refresh token"));
 
         if (!refreshToken.isValid()) {
@@ -84,12 +87,17 @@ public class RefreshTokenService implements IRefreshTokenService {
     @Override
     @Transactional
     public void revokeRefreshToken(String token) {
-        RefreshToken refreshToken = refreshTokenRepository.findById(token)
-                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "Invalid refresh token"));
-
-        refreshToken.setRevoked(true);
-        refreshTokenRepository.save(refreshToken);
-        log.info("Revoked refresh token: {}", token);
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        String tokenHash = TokenHashUtil.sha256Hex(token);
+        refreshTokenRepository.findById(tokenHash).ifPresent(refreshToken -> {
+            if (!refreshToken.isRevoked()) {
+                refreshToken.setRevoked(true);
+                refreshTokenRepository.save(refreshToken);
+                log.info("Revoked refresh token for userId: {}", refreshToken.getUser().getId());
+            }
+        });
     }
 
     @Override

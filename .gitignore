@@ -44,3 +44,6 @@ build/
 
 # Tasks directory
 tasks/
+
+# Firebase secrets
+/telegramclone-cc8f9-firebase-adminsdk-fbsvc-a33edaa561.json

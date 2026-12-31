@@ -15,4 +15,11 @@ public interface PinnedMessageRepository extends JpaRepository<PinnedMessage, Pi
 
     @Query("SELECT pm FROM PinnedMessage pm WHERE pm.id.conversationId = :conversationId ORDER BY pm.pinnedAt DESC")
     List<PinnedMessage> findAllByConversationIdOrderByPinnedAtDesc(@Param("conversationId") UUID conversationId);
+
+    @Query("SELECT pm FROM PinnedMessage pm " +
+            "JOIN FETCH pm.message m " +
+            "LEFT JOIN FETCH m.sender " +
+            "WHERE pm.id.conversationId = :conversationId " +
+            "ORDER BY pm.pinnedAt DESC")
+    List<PinnedMessage> findAllByConversationIdWithMessageOrderByPinnedAtDesc(@Param("conversationId") UUID conversationId);
 }

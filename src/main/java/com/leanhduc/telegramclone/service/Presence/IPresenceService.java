@@ -1,5 +1,7 @@
 package com.leanhduc.telegramclone.service.Presence;
 
+import java.util.Collection;
+import java.util.Set;
 import java.util.UUID;
 
 public interface IPresenceService {
@@ -10,4 +12,6 @@ public interface IPresenceService {
     void disconnect(UUID userId, String sessionId);
 
     boolean isUserOnline(UUID userId);
+
+    Set<UUID> findOnlineUserIds(Collection<UUID> userIds);
 }

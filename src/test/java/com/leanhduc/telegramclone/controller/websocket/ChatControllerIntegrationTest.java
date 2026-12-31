@@ -161,6 +161,12 @@ public class ChatControllerIntegrationTest {
     private UnreadCounterRepository unreadCounterRepository;
 
     @MockitoBean
+    private UserNotificationSettingsRepository userNotificationSettingsRepository;
+
+    @MockitoBean
+    private PushTokenRepository pushTokenRepository;
+
+    @MockitoBean
     private PresenceService presenceService;
 
     @MockitoBean

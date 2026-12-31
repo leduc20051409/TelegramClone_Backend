@@ -43,12 +43,20 @@ The system uses **JWT (JSON Web Token)** for authentication with an **access tok
 ### 2.4. `SecurityConfig`
 - **Spring Security configuration**:
     - Disable CSRF (stateless JWT).
-    - Configure public endpoints: `/api/auth/**`, `/ws/**`, Swagger UI.
+    - Configure public endpoints: `/api/auth/**` (except `/api/auth/logout-all`), `GET /api/invite/*`, `/ws/**`.
+    - Swagger UI / OpenAPI docs (`/swagger-ui/**`, `/v3/api-docs/**`) are controlled by `app.swagger.enabled` (`true` in dev, `false` / denied in production).
     - All other endpoints require authentication.
     - Add `JwtAuthenticationFilter` before `BasicAuthenticationFilter`.
     - Configure CORS (allow credentials, but specify exact frontend origin instead of `*` in production).
     - Stateless session management.
     - Exception handling via `JwtAuthEntryPoint` (returns 401 JSON response).
+
+### 2.5. WebSocket / STOMP Security (`StompAuthChannelInterceptor`)
+- **`CONNECT`**: Requires `Authorization: Bearer <token>`, validates JWT, and binds `userId` as the STOMP `Principal` without logging raw tokens.
+- **`SUBSCRIBE`**: Enforces a strict destination allowlist to prevent IDOR:
+    - `/user/queue/chat` (bound to the authenticated principal).
+    - `/topic/channels/{channelId}`: requires a valid UUID belonging to a `CHANNEL` conversation; private channels (`isPublic = false`) require active membership (`ConversationMember` with `leftAt IS NULL`).
+    - All other `/topic/**`, `/queue/**`, or cross-user destinations are rejected.
 
 ## 3. Detailed Authentication Flow
 
@@ -59,8 +67,8 @@ The system uses **JWT (JSON Web Token)** for authentication with an **access tok
 4. Save user to database.
 5. Call `buildAuthResponse`:
     - Generate access token (via `JwtTokenProvider`).
-    - Create refresh token (via `RefreshTokenService`) and store it in the database. The refresh token is a **random UUID** (or a secure random string) and stored hashed for security.
-6. Return `AuthResponse` containing access token, refresh token, userId, email.
+    - Create refresh token (via `RefreshTokenService`): generates a random UUID and stores its **SHA-256 hex digest** (64 chars) in `refresh_tokens`.
+6. Return `AuthResponse` containing access token, userId, email (refresh token is issued solely via HTTP-only cookie; `refreshToken` in JSON body is nulled).
 
 ### 3.2. Login (`POST /api/auth/login`)
 1. Receive `LoginRequest` (email, password).
@@ -70,19 +78,18 @@ The system uses **JWT (JSON Web Token)** for authentication with an **access tok
 5. Return `AuthResponse`.
 
 ### 3.3. Refresh Token (`POST /api/auth/refresh`)
-1. Receive the old refresh token from the request body.
+1. Extract the old refresh token from the HTTP-only cookie.
 2. Call `RefreshTokenService.rotateRefreshToken(oldToken)`:
-    - Validate the token: exists in DB, not expired, not revoked.
-    - Delete the old token from DB.
-    - Generate a **new UUID-based refresh token**, store it (hashed) in DB with the same user ID and a new expiry.
-    - Return `RefreshTokenResponse` containing userId, email, role, and the **new plain-text refresh token**.
+    - Hash the presented token with SHA-256 and validate it: exists in DB, not expired, not revoked.
+    - Mark the old token as revoked (`revoked = true`).
+    - Generate a **new UUID-based refresh token**, store its **SHA-256 hash** in DB with the same user ID and a new expiry.
+    - Return `RefreshTokenResponse` containing userId, email, role, and the **new plain-text refresh token** (used once to set the new HTTP-only cookie).
 3. Use userId, email, and role to generate a new access token.
-4. Return `AuthResponse` with the new access token and new refresh token.
+4. Set the new HTTP-only refresh cookie, clear `refreshToken` from the JSON body (`null`), and return `AuthResponse`.
 
-### 3.4. Logout (`POST /api/auth/logout-all`)
-- Requires a valid JWT.
-- Deletes **all refresh tokens** associated with the authenticated user from the database (based on userId from `SecurityContext`).
-- Optionally, you can implement an access token blacklist if immediate revocation is needed.
+### 3.4. Logout (`POST /api/auth/logout` & `POST /api/auth/logout-all`)
+- `POST /api/auth/logout`: Idempotently revokes the refresh token identified by cookie (if present/valid) via SHA-256 lookup, clears the HTTP-only cookie, and returns `204 No Content`.
+- `POST /api/auth/logout-all`: Requires a valid JWT. Marks **all active refresh tokens** associated with the authenticated user as revoked (based on userId from `SecurityContext`) and clears the cookie.
 
 ## 4. Authorization Mechanism
 
@@ -94,17 +101,18 @@ The system uses **JWT (JSON Web Token)** for authentication with an **access tok
     - **HttpSecurity level**: e.g., `.requestMatchers("/admin/**").hasRole("ADMIN")`.
     - **Method security**: use `@PreAuthorize("hasRole('USER')")` (requires `@EnableGlobalMethodSecurity`).
 
-**Business rule**: Users can only access their own data. This is typically enforced in the service layer by comparing the userId from the token with the resource owner's ID.
+**Business rule**: Users can only access their own data. This is enforced in the service layer by comparing the `userId` from the token with resource ownership/membership. Conversation participant lists redact member `email` values (`null`); a user's own email is returned only on `/api/users/me`.
 
 ## 5. Security Considerations & Best Practices
 
 - **Secret key**: Store in environment variables, never commit to version control.
-- **Refresh token storage**:
-    - The token stored in DB is a **UUID** (or a cryptographically secure random string) – it is **hashed** (e.g., BCrypt) before saving to prevent leakage.
-    - Each refresh token is bound to a specific user and has an expiration.
-    - Rotation ensures that a stolen refresh token can be used only once (if the attacker uses it before the legitimate user, the latter will be forced to re-login).
+- **Refresh & Reset token storage**:
+    - Both refresh tokens and password-reset tokens are generated as random UUIDs and stored in PostgreSQL as **SHA-256 hex digests** (via `TokenHashUtil`), never in plaintext.
+    - Refresh tokens are delivered exclusively via HTTP-only cookies (never echoed in `/api/auth/refresh` JSON bodies).
+    - Each refresh token is bound to a specific user and has an expiration; rotation ensures single-use semantics.
+- **Media Upload Validation**: Uploaded files and avatars are validated against file magic bytes (`FileSignatureValidator`) matching declared MIME type/extension and streamed through temporary files cleaned up immediately after Cloudinary upload.
 - **CORS**: Specify exact frontend domain(s) instead of `*` when `allowCredentials = true`.
-- **Logging**: Avoid logging email addresses or tokens at INFO level; use DEBUG only if necessary.
+- **Logging**: Avoid logging email addresses, raw JWTs, or raw refresh/reset tokens at INFO/WARN/ERROR level.
 - **Error handling**: `JwtAuthEntryPoint` returns a consistent 401 JSON response.
 - **Token validation**: Access tokens are validated on every request; if expired, the client uses the refresh token to obtain a new pair.
 

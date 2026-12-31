@@ -3,21 +3,28 @@ package com.leanhduc.telegramclone.service.contact;
 import com.leanhduc.telegramclone.dto.contact.AddContactRequest;
 import com.leanhduc.telegramclone.dto.contact.ContactResponse;
 import com.leanhduc.telegramclone.dto.contact.UpdateContactRequest;
+import com.leanhduc.telegramclone.dto.notification.ConversationMuteResponse;
+import com.leanhduc.telegramclone.event.ConversationMuteUpdatedEvent;
 import com.leanhduc.telegramclone.exception.BusinessException;
 import com.leanhduc.telegramclone.exception.ErrorCode;
 import com.leanhduc.telegramclone.mapper.ContactMapper;
 import com.leanhduc.telegramclone.model.Contact;
 import com.leanhduc.telegramclone.model.ContactId;
+import com.leanhduc.telegramclone.model.ConversationMember;
 import com.leanhduc.telegramclone.model.User;
 import com.leanhduc.telegramclone.repository.ContactRepository;
+import com.leanhduc.telegramclone.repository.ConversationMemberRepository;
+import com.leanhduc.telegramclone.repository.ConversationRepository;
 import com.leanhduc.telegramclone.repository.UserRepository;
 import com.leanhduc.telegramclone.service.Presence.IPresenceService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import com.leanhduc.telegramclone.repository.MediaRepository;
@@ -31,6 +38,9 @@ public class ContactService implements IContactService {
     private final ContactMapper contactMapper;
     private final IPresenceService presenceService;
     private final MediaRepository mediaRepository;
+    private final ConversationRepository conversationRepository;
+    private final ConversationMemberRepository memberRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     private String resolveAvatarUrl(UUID avatarMediaId) {
         if (avatarMediaId == null) return null;
@@ -122,7 +132,25 @@ public class ContactService implements IContactService {
             contact.setAlias(request.alias());
         }
         if (request.isMuted() != null) {
-            contact.setMuted(request.isMuted());
+            boolean muted = Boolean.TRUE.equals(request.isMuted());
+            contact.setMuted(muted);
+            if (conversationRepository != null && memberRepository != null) {
+                conversationRepository.findPrivateConversationByUsers(ownerId, contactId)
+                        .ifPresent(conv -> memberRepository
+                                .findByConversationIdAndUserIdAndLeftAtIsNull(conv.getId(), ownerId)
+                                .ifPresent(member -> {
+                                    Instant targetMutedUntil = muted ? ConversationMember.PERMANENT_MUTE_UNTIL : null;
+                                    member.setMuted(muted);
+                                    member.setMutedUntil(targetMutedUntil);
+                                    memberRepository.save(member);
+                                    if (eventPublisher != null) {
+                                        eventPublisher.publishEvent(new ConversationMuteUpdatedEvent(
+                                                ownerId,
+                                                new ConversationMuteResponse(conv.getId(), muted, targetMutedUntil)
+                                        ));
+                                    }
+                                }));
+            }
         }
         if (request.isBlocked() != null) {
             contact.setBlocked(request.isBlocked());

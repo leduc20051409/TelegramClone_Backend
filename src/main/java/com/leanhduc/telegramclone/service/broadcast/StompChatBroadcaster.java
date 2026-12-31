@@ -38,6 +38,14 @@ public class StompChatBroadcaster implements ChatBroadcaster {
         deliver(conversationId, type, null, additionalUserId, envelope);
     }
 
+    @Override
+    public void sendToUser(UUID userId, WsEnvelope<?> envelope) {
+        if (userId == null || envelope == null) {
+            return;
+        }
+        messagingTemplate.convertAndSendToUser(userId.toString(), "/queue/chat", envelope);
+    }
+
     private void deliver(
             UUID conversationId,
             ConversationType type,

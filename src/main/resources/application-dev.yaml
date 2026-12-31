@@ -1,6 +1,8 @@
 app:
   cookie:
     secure: ${COOKIE_SECURE:false}
+  swagger:
+    enabled: ${SWAGGER_ENABLED:true}
 
 spring:
   config:

@@ -23,7 +23,7 @@ import java.time.Instant;
 public class RefreshToken {
 
     @Id
-    @Column(nullable = false, unique = true, length = 36)
+    @Column(nullable = false, unique = true, length = 64)
     private String token;
 
     @ManyToOne(fetch = FetchType.LAZY)

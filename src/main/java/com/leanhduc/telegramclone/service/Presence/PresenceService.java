@@ -4,11 +4,19 @@ import com.leanhduc.telegramclone.event.UserPresenceChangedEvent;
 import com.leanhduc.telegramclone.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -57,5 +65,33 @@ public class PresenceService implements IPresenceService {
     public boolean isUserOnline(UUID userId) {
         String key = KEY_PREFIX + userId;
         return Boolean.TRUE.equals(redisTemplate.hasKey(key));
+    }
+
+    @Override
+    public Set<UUID> findOnlineUserIds(Collection<UUID> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Set.of();
+        }
+        List<UUID> orderedIds = new ArrayList<>(new LinkedHashSet<>(userIds));
+        List<Object> results = redisTemplate.executePipelined((RedisCallback<Object>) connection -> {
+            for (UUID userId : orderedIds) {
+                byte[] keyBytes = (KEY_PREFIX + userId).getBytes(StandardCharsets.UTF_8);
+                connection.keyCommands().exists(keyBytes);
+            }
+            return null;
+        });
+
+        if (results == null || results.isEmpty()) {
+            return Set.of();
+        }
+
+        Set<UUID> onlineIds = new HashSet<>();
+        int count = Math.min(orderedIds.size(), results.size());
+        for (int i = 0; i < count; i++) {
+            if (Boolean.TRUE.equals(results.get(i))) {
+                onlineIds.add(orderedIds.get(i));
+            }
+        }
+        return onlineIds;
     }
 }

@@ -1,6 +1,7 @@
 package com.leanhduc.telegramclone.service.conversation;
 
 import com.leanhduc.telegramclone.dto.conversation.*;
+import com.leanhduc.telegramclone.dto.notification.ConversationMuteResponse;
 import com.leanhduc.telegramclone.dto.user.UserDto;
 import com.leanhduc.telegramclone.model.enums.ConversationRole;
 import com.leanhduc.telegramclone.model.enums.ConversationType;
@@ -18,6 +19,7 @@ public interface IConversationService {
     void removeMember(UUID requesterId, UUID conversationId, UUID targetUserId);
     void updateMemberRole(UUID requesterId, UUID conversationId, UUID targetUserId, ConversationRole role);
     void updateMemberMute(UUID requesterId, UUID conversationId, boolean isMuted);
+    ConversationMuteResponse updateMemberMute(UUID requesterId, UUID conversationId, UpdateMuteRequest request);
     ConversationType getConversationType(UUID conversationId);
     void deleteConversation(UUID requesterId, UUID conversationId);
     List<ConversationResponse> searchPublicConversations(String query);

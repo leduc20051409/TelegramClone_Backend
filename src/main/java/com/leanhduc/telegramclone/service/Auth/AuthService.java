@@ -12,6 +12,7 @@ import com.leanhduc.telegramclone.repository.UserRepository;
 import com.leanhduc.telegramclone.security.JwtTokenProvider;
 import com.leanhduc.telegramclone.service.RefreshToken.IRefreshTokenService;
 import com.leanhduc.telegramclone.service.email.IEmailService;
+import com.leanhduc.telegramclone.utils.TokenHashUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -55,7 +56,7 @@ public class AuthService implements IAuthService {
         user.setPasswordHash(passwordEncoder.encode(registerRequest.getPassword()));
 
         User savedUser = userRepository.save(user);
-        log.info("User registered successfully: {}", savedUser.getEmail());
+        log.info("User registered successfully: userId={}", savedUser.getId());
 
         return buildAuthResponse(savedUser);
     }
@@ -90,7 +91,7 @@ public class AuthService implements IAuthService {
                 rotationResult.role()
         );
 
-        log.info("Access token refreshed for user: {}", rotationResult.email());
+        log.info("Access token refreshed for userId={}", rotationResult.userId());
 
         AuthResponse response = new AuthResponse();
         response.setAccessToken(accessToken);
@@ -121,19 +122,20 @@ public class AuthService implements IAuthService {
     @Transactional
     public void requestForgotPassword(ForgotPasswordRequest request) {
         String email = request.getEmail();
-        log.info("Received forgot password request for email: {}", email);
+        log.info("Received forgot password request");
 
         if (!userRepository.existsByEmail(email)) {
-            log.warn("Forgot password request ignored: email {} does not exist", email);
+            log.debug("Forgot password request ignored: account not found");
             return;
         }
 
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
-        String token = UUID.randomUUID().toString();
+        String rawToken = UUID.randomUUID().toString();
+        String tokenHash = TokenHashUtil.sha256Hex(rawToken);
         PasswordResetToken resetToken = PasswordResetToken.builder()
-                .token(token)
+                .token(tokenHash)
                 .user(user)
                 .expiryDate(Instant.now().plusSeconds(15L * 60))
                 .used(false)
@@ -141,7 +143,7 @@ public class AuthService implements IAuthService {
 
         passwordResetTokenRepository.save(resetToken);
 
-        String resetLink = frontendUrl + "/reset-password?token=" + token;
+        String resetLink = frontendUrl + "/reset-password?token=" + rawToken;
         emailService.sendPasswordResetEmail(email, resetLink);
     }
 
@@ -150,7 +152,12 @@ public class AuthService implements IAuthService {
     public void resetPassword(ResetPasswordRequest request) {
         log.info("Processing password reset for token");
 
-        PasswordResetToken resetToken = passwordResetTokenRepository.findByToken(request.getToken())
+        if (request.getToken() == null || request.getToken().isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_RESET_REQUEST);
+        }
+
+        String tokenHash = TokenHashUtil.sha256Hex(request.getToken());
+        PasswordResetToken resetToken = passwordResetTokenRepository.findByToken(tokenHash)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_RESET_REQUEST));
 
         if (resetToken.isUsed() || resetToken.getExpiryDate().isBefore(Instant.now())) {
@@ -176,6 +183,6 @@ public class AuthService implements IAuthService {
         passwordResetTokenRepository.save(resetToken);
 
         refreshTokenService.revokeAllTokensByUser(user.getId());
-        log.info("Password reset successful and all sessions revoked for user: {}", user.getEmail());
+        log.info("Password reset successful and all sessions revoked for userId={}", user.getId());
     }
 }

@@ -8,12 +8,15 @@ import com.leanhduc.telegramclone.dto.conversation.UpdateConversationRequest;
 import com.leanhduc.telegramclone.dto.conversation.UpdateDefaultPermissionsRequest;
 import com.leanhduc.telegramclone.dto.conversation.UpdateMemberPermissionsRequest;
 import com.leanhduc.telegramclone.dto.conversation.UpdateAdminPermissionsRequest;
+import com.leanhduc.telegramclone.dto.conversation.UpdateMuteRequest;
 import com.leanhduc.telegramclone.dto.conversation.UpdateRoleRequest;
 import com.leanhduc.telegramclone.dto.conversation.ConversationResponse;
 import com.leanhduc.telegramclone.dto.conversation.SetSlowModeRequest;
 import com.leanhduc.telegramclone.dto.conversation.SlowModeStatusResponse;
+import com.leanhduc.telegramclone.dto.notification.ConversationMuteResponse;
 import com.leanhduc.telegramclone.dto.user.UserDto;
 import com.leanhduc.telegramclone.service.conversation.IConversationService;
+import com.leanhduc.telegramclone.service.conversation.query.IConversationQueryService;
 import com.leanhduc.telegramclone.service.message.IMessageService;
 import com.leanhduc.telegramclone.dto.message.ChannelViewsRequest;
 import com.leanhduc.telegramclone.dto.message.ChatMessageResponse;
@@ -32,6 +35,7 @@ import java.util.UUID;
 public class ConversationController {
 
     private final IConversationService conversationService;
+    private final IConversationQueryService conversationQueryService;
     private final IMessageService messageService;
 
     @PostMapping("/private/{targetUserId}")
@@ -59,7 +63,7 @@ public class ConversationController {
     @GetMapping()
     public ResponseEntity<List<ConversationResponse>> getAllConversations(Principal principal) {
         UUID userId = UUID.fromString(principal.getName());
-        List<ConversationResponse> conversations = conversationService.getAllConversationsByUser(userId);
+        List<ConversationResponse> conversations = conversationQueryService.getInboxSummaries(userId);
         return ResponseEntity.ok(conversations);
     }
 
@@ -139,14 +143,20 @@ public class ConversationController {
     }
 
     @PutMapping("/{conversationId}/members/me/mute")
-    public ResponseEntity<Void> updateMemberMute(
+    public ResponseEntity<ConversationMuteResponse> updateMemberMute(
             @PathVariable UUID conversationId,
-            @RequestParam boolean isMuted,
+            @RequestParam(required = false) Boolean isMuted,
+            @RequestBody(required = false) UpdateMuteRequest request,
             Principal principal
     ) {
         UUID requesterId = UUID.fromString(principal.getName());
-        conversationService.updateMemberMute(requesterId, conversationId, isMuted);
-        return ResponseEntity.ok().build();
+        UpdateMuteRequest effectiveRequest = request != null
+                ? request
+                : new UpdateMuteRequest(isMuted, null, null);
+        ConversationMuteResponse response = conversationService.updateMemberMute(
+                requesterId, conversationId, effectiveRequest
+        );
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/{conversationId}/views")
@@ -190,6 +200,16 @@ public class ConversationController {
     @GetMapping("/by-username/{username}")
     public ResponseEntity<ConversationResponse> getPublicConversationByUsername(@PathVariable String username) {
         return ResponseEntity.ok(conversationService.getPublicConversationByUsername(username));
+    }
+
+    @GetMapping("/{conversationId}")
+    public ResponseEntity<ConversationResponse> getConversationDetail(
+            @PathVariable UUID conversationId,
+            Principal principal
+    ) {
+        UUID userId = UUID.fromString(principal.getName());
+        ConversationResponse response = conversationQueryService.getConversationDetail(userId, conversationId);
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/{channelId}/discussion/link")
