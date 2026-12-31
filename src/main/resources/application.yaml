@@ -7,6 +7,8 @@ app:
     same-site: ${COOKIE_SAME_SITE:Lax}
   swagger:
     enabled: ${SWAGGER_ENABLED:false}
+  inbox:
+    read-store: ${INBOX_READ_STORE:live-sql}
   notification:
     collapse-ttl-seconds: ${NOTIFICATION_COLLAPSE_TTL_SECONDS:10}
     batch-size: ${NOTIFICATION_BATCH_SIZE:500}

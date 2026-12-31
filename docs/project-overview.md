@@ -120,6 +120,7 @@ com.leanhduc.telegramclone
 │   │   └── StompChatBroadcaster.java         # High-perf routing: Topic for Channel > 1000 vs User Queue for members
 │   ├── contact/            # Contact management logic (ContactService)
 │   ├── conversation/       # Conversation, Group, Channel, Slow Mode logic (ConversationService, PermissionService)
+│   │   └── query/          # Pragmatic CQRS read side: ConversationQueryService (3-phase assembler), ConversationInboxReadStore port, LiveSqlInboxReadStore adapter
 │   ├── email/              # Async Email dispatch logic (EmailService)
 │   ├── invite/             # Dynamic invite links logic (ConversationInviteLinkService)
 │   ├── media/              # Media storage pipeline & Cloudinary integration (MediaService)
@@ -174,6 +175,7 @@ com.leanhduc.telegramclone
 
 ## Global Design Principles & Patterns
 - **Layered Monolith:** Strict hierarchy: `Controller` → `Service` → `Repository` → `Database`. Direct database calls from controllers or cyclic service dependencies are strictly prohibited.
+- **Pragmatic CQRS Inbox Read Path:** `GET /api/conversations` and `GET /api/conversations/{id}` route through `ConversationQueryService` (3-phase assembler: short `@Transactional(readOnly = true)` via `ConversationInboxReadStore` port → Redis Pipeline presence outside DB tx → in-memory merge). `app.inbox.read-store=live-sql` (`LiveSqlInboxReadStore`) uses batched `LATERAL JOIN` / `GROUP BY` SQL projections and splits Summary (`memberCount`, empty `participants`/`pinnedMessages` for GROUP/CHANNEL) from Detail, ready for a drop-in Option 3 `ProjectedInboxReadStore` adapter later.
 - **Primary Keys:** UUID for entities, `BIGINT` identity for messages and counters (optimized for cursor pagination and B-Tree indexing).
 - **Error Handling:** Standardized error codes via `ErrorCode` enum and unified error response structure handled by `GlobalExceptionHandler`.
 - **DTO Immutability:** Java records and Lombok DTOs used exclusively for API communication.

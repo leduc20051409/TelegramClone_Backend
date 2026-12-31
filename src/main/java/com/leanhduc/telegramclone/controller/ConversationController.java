@@ -16,6 +16,7 @@ import com.leanhduc.telegramclone.dto.conversation.SlowModeStatusResponse;
 import com.leanhduc.telegramclone.dto.notification.ConversationMuteResponse;
 import com.leanhduc.telegramclone.dto.user.UserDto;
 import com.leanhduc.telegramclone.service.conversation.IConversationService;
+import com.leanhduc.telegramclone.service.conversation.query.IConversationQueryService;
 import com.leanhduc.telegramclone.service.message.IMessageService;
 import com.leanhduc.telegramclone.dto.message.ChannelViewsRequest;
 import com.leanhduc.telegramclone.dto.message.ChatMessageResponse;
@@ -34,6 +35,7 @@ import java.util.UUID;
 public class ConversationController {
 
     private final IConversationService conversationService;
+    private final IConversationQueryService conversationQueryService;
     private final IMessageService messageService;
 
     @PostMapping("/private/{targetUserId}")
@@ -61,7 +63,7 @@ public class ConversationController {
     @GetMapping()
     public ResponseEntity<List<ConversationResponse>> getAllConversations(Principal principal) {
         UUID userId = UUID.fromString(principal.getName());
-        List<ConversationResponse> conversations = conversationService.getAllConversationsByUser(userId);
+        List<ConversationResponse> conversations = conversationQueryService.getInboxSummaries(userId);
         return ResponseEntity.ok(conversations);
     }
 
@@ -198,6 +200,16 @@ public class ConversationController {
     @GetMapping("/by-username/{username}")
     public ResponseEntity<ConversationResponse> getPublicConversationByUsername(@PathVariable String username) {
         return ResponseEntity.ok(conversationService.getPublicConversationByUsername(username));
+    }
+
+    @GetMapping("/{conversationId}")
+    public ResponseEntity<ConversationResponse> getConversationDetail(
+            @PathVariable UUID conversationId,
+            Principal principal
+    ) {
+        UUID userId = UUID.fromString(principal.getName());
+        ConversationResponse response = conversationQueryService.getConversationDetail(userId, conversationId);
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/{channelId}/discussion/link")

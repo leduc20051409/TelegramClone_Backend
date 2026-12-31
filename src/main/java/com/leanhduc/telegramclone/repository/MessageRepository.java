@@ -1,6 +1,7 @@
 package com.leanhduc.telegramclone.repository;
 
 import com.leanhduc.telegramclone.model.Message;
+import com.leanhduc.telegramclone.repository.projection.ConversationCountProjection;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -48,6 +50,20 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
                         @Param("conversationId") UUID conversationId,
                         @Param("userId") UUID userId,
                         @Param("lastReadMessageId") Long lastReadMessageId);
+
+        @Query(value = "SELECT m.conversation_id AS conversationId, COUNT(*) AS countValue " +
+                        "FROM messages m " +
+                        "LEFT JOIN unread_counters uc " +
+                        "  ON uc.conversation_id = m.conversation_id AND uc.user_id = :userId " +
+                        "WHERE m.conversation_id IN (:conversationIds) " +
+                        "  AND m.deleted = false " +
+                        "  AND (m.sender_id IS NULL OR m.sender_id <> :userId) " +
+                        "  AND (uc.last_read_message_id IS NULL OR m.id > uc.last_read_message_id) " +
+                        "GROUP BY m.conversation_id",
+                        nativeQuery = true)
+        List<ConversationCountProjection> countUnreadMessagesByConversationIds(
+                        @Param("userId") UUID userId,
+                        @Param("conversationIds") Collection<UUID> conversationIds);
 
         List<Message> findByConversationIdAndDeletedFalseAndBodyContainingIgnoreCaseAndCreatedAtBetweenOrderByIdDesc(
                         UUID conversationId,

@@ -147,9 +147,19 @@ All WebSocket events pushed to `/user/queue/chat` or `/topic/channels/{conversat
   ```
 - **Response:** `200 OK` -> `ConversationResponse`
 
-### 4.3 Get User Conversations
+### 4.3 Get User Conversations (Inbox Summary)
 - **GET** `/api/conversations`
 - **Response:** `200 OK` -> `List<ConversationResponse>`
+- **Behavior (Summary Split & Batched Read):**
+  - Executed via `ConversationQueryService` (3-phase assembler: short `@Transactional(readOnly = true)` DB read via `ConversationInboxReadStore` port → single chunked Redis Pipeline for presence outside DB tx → in-memory assembly).
+  - Includes `memberCount` for every conversation.
+  - For `PRIVATE` conversations: returns the 2 active participants (with `online`/`lastSeen` and redacted `email: null`).
+  - For `GROUP`/`CHANNEL` conversations: returns `participants: []` and `pinnedMessages: []` to keep inbox payloads lightweight; fetch full details on open via `GET /api/conversations/{conversationId}`.
+
+### 4.3.1 Get Conversation Detail
+- **GET** `/api/conversations/{conversationId}`
+- **Access Control:** Requires active membership (`leftAt IS NULL`), or `isPublic = true`. Non-members of private conversations receive `403 NOT_IN_CONVERSATION`.
+- **Response:** `200 OK` -> `ConversationResponse` (includes full `participants` with batch-resolved avatars, Redis-pipelined `online` status, redacted `email: null`, `memberCount`, and `pinnedMessages`).
 
 ### 4.4 Update & Delete Conversation
 - **PUT** `/api/conversations/{conversationId}` -> `ConversationResponse` (Broadcasts `CONVERSATION_UPDATED`)
