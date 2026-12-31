@@ -9,6 +9,8 @@ app:
     enabled: ${SWAGGER_ENABLED:false}
   inbox:
     read-store: ${INBOX_READ_STORE:live-sql}
+  media:
+    temp-dir: ${MEDIA_TEMP_DIR:./app-data/tmp-uploads}
   notification:
     collapse-ttl-seconds: ${NOTIFICATION_COLLAPSE_TTL_SECONDS:10}
     batch-size: ${NOTIFICATION_BATCH_SIZE:500}
