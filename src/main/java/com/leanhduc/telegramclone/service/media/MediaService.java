@@ -20,13 +20,16 @@ import com.leanhduc.telegramclone.service.conversation.IPermissionService;
 import com.leanhduc.telegramclone.utils.FileSignatureValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +45,9 @@ public class MediaService implements IMediaService {
     private final ConversationRepository conversationRepository;
     private final ConversationMemberRepository conversationMemberRepository;
     private final IPermissionService permissionService;
+
+    @Value("${app.media.temp-dir:./app-data/tmp-uploads}")
+    private String tempDirPath = "./app-data/tmp-uploads";
 
     private static final long MAX_FILE_SIZE = 10L * 1024 * 1024;
     private static final long MAX_VIDEO_SIZE = 50L * 1024 * 1024;
@@ -95,7 +101,7 @@ public class MediaService implements IMediaService {
 
         Path tempFile = null;
         try {
-            tempFile = Files.createTempFile("tg-upload-", "." + normalizedExtension);
+            tempFile = createPrivateTempFile("tg-upload-", "." + normalizedExtension);
             file.transferTo(tempFile);
 
             Map<String, Object> uploadOptions = ObjectUtils.asMap(
@@ -158,7 +164,7 @@ public class MediaService implements IMediaService {
         try {
             String ext = StringUtils.getFilenameExtension(file.getOriginalFilename());
             String suffix = (ext != null && !ext.isBlank()) ? "." + ext.toLowerCase().replaceAll("[^a-z0-9]", "") : ".img";
-            tempFile = Files.createTempFile("tg-avatar-", suffix);
+            tempFile = createPrivateTempFile("tg-avatar-", suffix);
             file.transferTo(tempFile);
 
             Map<String, Object> result = cloudinary.uploader().upload(
@@ -210,6 +216,32 @@ public class MediaService implements IMediaService {
         } finally {
             deleteTempFileQuietly(tempFile);
         }
+    }
+
+    private Path createPrivateTempFile(String prefix, String suffix) throws IOException {
+        String effectiveDir = (tempDirPath != null && !tempDirPath.isBlank())
+                ? tempDirPath
+                : "./app-data/tmp-uploads";
+        Path uploadDir = Path.of(effectiveDir).toAbsolutePath().normalize();
+        boolean isPosix = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
+
+        if (isPosix) {
+            if (!Files.exists(uploadDir)) {
+                Files.createDirectories(
+                        uploadDir,
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))
+                );
+            }
+            return Files.createTempFile(
+                    uploadDir,
+                    prefix,
+                    suffix,
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))
+            );
+        }
+
+        Files.createDirectories(uploadDir);
+        return Files.createTempFile(uploadDir, prefix, suffix);
     }
 
     private void deleteTempFileQuietly(Path tempFile) {
