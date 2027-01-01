@@ -23,6 +23,13 @@ app:
 spring:
   application:
     name: Telegram Clone
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
+    locations: classpath:db/migration
+    postgresql:
+      transactional-lock: false
   task:
     execution:
       pool:
@@ -56,3 +63,15 @@ spring:
 jwt:
   accessTokenExpirationMs: ${JWT_ACCESS_EXPIRATION:900000}     # 15 minutes
   refreshTokenExpirationMs: ${JWT_REFRESH_EXPIRATION:604800000} # 7 days
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: telegram-clone

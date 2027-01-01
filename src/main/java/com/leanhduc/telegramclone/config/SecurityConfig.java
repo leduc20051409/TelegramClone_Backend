@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -36,6 +37,9 @@ public class SecurityConfig {
     @Value("${app.swagger.enabled:false}")
     private boolean swaggerEnabled;
 
+    @Value("${management.server.port:-1}")
+    private int managementPort;
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
@@ -45,7 +49,16 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.POST, "/api/auth/logout-all").authenticated()
                             .requestMatchers("/api/auth/**").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/invite/*").permitAll()
-                            .requestMatchers("/ws/**").permitAll();
+                            .requestMatchers("/ws/**").permitAll()
+                            .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                            .requestMatchers("/actuator/**").access((authentication, context) -> {
+                                boolean isManagementPort = managementPort > 0
+                                        && context.getRequest().getLocalPort() == managementPort;
+                                boolean isAdmin = authentication.get() != null
+                                        && authentication.get().getAuthorities().stream()
+                                        .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+                                return new AuthorizationDecision(isManagementPort || isAdmin);
+                            });
                     if (swaggerEnabled) {
                         auth.requestMatchers("/v3/api-docs/**",
                                 "/swagger-ui/**",

@@ -70,6 +70,10 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         }
 
         UUID userId = jwtTokenProvider.getUserIdFromToken(token);
+        if (!userRepository.existsById(userId)) {
+            log.warn("Rejected WebSocket CONNECT for inactive or unknown userId={}", userId);
+            throw new IllegalArgumentException("User session invalid");
+        }
         String authorities = jwtTokenProvider.getAuthorities(token);
 
         List<GrantedAuthority> auth = AuthorityUtils.commaSeparatedStringToAuthorityList(authorities);
@@ -123,23 +127,11 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     }
 
     private void handleSend(StompHeaderAccessor accessor) {
-        Principal principal = accessor.getUser();
-        if (principal == null) {
+        if (accessor.getUser() == null) {
             return;
         }
-        try {
-            UUID userId = UUID.fromString(principal.getName());
-            boolean exists = userRepository.existsById(userId);
-            if (!exists) {
-                log.error("User {} is no longer active. Dropping message.", userId);
-                throw new IllegalArgumentException("User session invalid");
-            }
-        } catch (IllegalArgumentException ex) {
-            throw ex;
-        } catch (Exception e) {
-            log.error("Failed to validate principal on SEND", e);
-            throw new IllegalArgumentException("Invalid principal");
-        }
+        // User existence is verified once at CONNECT time; avoid per-frame DB hits on heartbeats/typing/chat.
+        extractAuthenticatedUserId(accessor, "Invalid principal");
     }
 
     private UUID extractAuthenticatedUserId(StompHeaderAccessor accessor, String errorMessage) {

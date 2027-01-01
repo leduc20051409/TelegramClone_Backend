@@ -29,3 +29,11 @@ cloudinary:
 
 jwt:
   secretKey: ${JWT_SECRET}
+
+management:
+  server:
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
+    port: ${MANAGEMENT_PORT:8081}
+  endpoint:
+    health:
+      show-details: never

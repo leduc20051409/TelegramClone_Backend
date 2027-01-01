@@ -2,7 +2,8 @@
 
 ## Tech Stack
 - **Framework & Language:** Spring Boot 3.5+, Java 21
-- **Database:** PostgreSQL 16
+- **Database:** PostgreSQL 16 + Flyway Migrations (`src/main/resources/db/migration/`) + `pg_trgm` / `pg_stat_statements`
+- **Observability:** Spring Boot Actuator (`health`, `info`, `metrics` on internal management port `127.0.0.1:8081`)
 - **Cache & Real-time Store:** Redis 7 (Caching, Atomic Rate Limiting / Slow Mode, Presence & Heartbeats)
 - **Security & Auth:** Spring Security, JWT (`jjwt` library), BCrypt
 - **Real-time Gateway:** WebSocket + STOMP, SockJS

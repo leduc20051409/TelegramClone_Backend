@@ -1,3 +1,9 @@
+-- NOTE: Authoritative database migrations now live in:
+--   src/main/resources/db/migration/V1__baseline_schema.sql
+--   src/main/resources/db/migration/V2__enable_pg_trgm_and_fix_refresh_token.sql
+--   src/main/resources/db/migration/V3__add_performance_indexes.sql (non-transactional CONCURRENT indexes)
+-- Flyway runs with baseline-on-migrate=true (baseline-version=1) and both dev/prod use ddl-auto=validate.
+--
 -- users  
 create table users (  
   id uuid primary key,  
@@ -283,6 +289,32 @@ create table push_tokens (
   last_seen_at timestamptz not null default now()
 );
 create index idx_push_tokens_user on push_tokens(user_id);
+
+-- ElementCollection permission tables (synced with V1__baseline_schema.sql)
+create table conversation_default_permissions (
+  conversation_id uuid not null references conversations(id) on delete cascade,
+  permission varchar(255)
+);
+create table conversation_member_permissions (
+  conversation_id uuid not null,
+  user_id uuid not null,
+  permission varchar(255),
+  foreign key (conversation_id, user_id) references conversation_members(conversation_id, user_id) on delete cascade
+);
+create table conversation_admin_permissions (
+  conversation_id uuid not null,
+  user_id uuid not null,
+  permission varchar(255),
+  foreign key (conversation_id, user_id) references conversation_members(conversation_id, user_id) on delete cascade
+);
+
+-- Performance indexes (managed by V2/V3 Flyway migrations with pg_trgm + CONCURRENTLY)
+-- create extension if not exists pg_trgm;
+-- create index concurrently idx_messages_reply_to on messages (reply_to_message_id) where reply_to_message_id is not null;
+-- create index concurrently idx_conversation_members_user_active on conversation_members (user_id, conversation_id) where left_at is null;
+-- create index concurrently idx_messages_body_trgm on messages using gin (lower(body) gin_trgm_ops) where deleted = false and body is not null;
+-- create index concurrently idx_conversations_title_trgm on conversations using gin (lower(title) gin_trgm_ops) where is_public = true and title is not null;
+-- create index concurrently idx_conversations_username_trgm on conversations using gin (lower(username) gin_trgm_ops) where is_public = true and username is not null;
 
 -- refresh_tokens (stores SHA-256 hex digest of opaque refresh tokens)
 -- One-time migration for existing databases upgrading from plaintext UUID(36):

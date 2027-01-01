@@ -23,7 +23,10 @@
 | Multipart Upload Limit | `max-file-size = 50MB`, `max-request-size = 50MB` | `src/main/resources/application.yaml` |
 | Access Token TTL | `15 minutes` (`900000 ms`, configurable via `JWT_ACCESS_EXPIRATION`) | `src/main/resources/application.yaml` |
 | Refresh Token TTL | `7 days` (`604800000 ms`, configurable via `JWT_REFRESH_EXPIRATION`) | `src/main/resources/application.yaml` |
-| Hibernate DDL Strategy | `validate` (prod), `update` (dev) | `application-prod.yml`, `application-dev.yaml` |
+| Hibernate DDL Strategy | `validate` (both dev & prod), managed by Flyway (`V1–V3`) | `application.yaml`, `application-dev.yaml`, `application-prod.yml` |
+| DB Migrations & Extensions | Flyway (`baseline-on-migrate=true`, `baseline-version=1`, `postgresql.transactional-lock=false`), `pg_trgm` GIN + `CONCURRENTLY` partial indexes (`V3`) | `src/main/resources/db/migration/` |
+| STOMP Auth DB Check | `userRepository.existsById` verified once at `CONNECT`; `0` DB queries on `SEND` frames | `StompAuthChannelInterceptor.java` |
+| Observability | Spring Boot Actuator (`health,info,metrics`) bound to `127.0.0.1:8081` (`dev` & `prod`); PostgreSQL `pg_stat_statements` + `log_min_duration_statement=200ms` | `application*.yaml`, `SecurityConfig.java`, `docker-compose.yml` |
 | Large Channel Topic Threshold | `> 1000` active members switches from `/user/queue/chat` to `/topic/channels/{id}` | `StompChatBroadcaster.java` |
 | Notification Queue & Batching | `@Async` after-commit dispatch (`NotificationEventListener`), Redis collapse lock (10s), FCM multicast batch `500` | `application.yaml`, `NotificationPushService.java` |
 | Notification Worker Isolation | Spring Boot native `spring.task.execution.pool` (`core=2`, `max=4`, `queue=100`); DB read closed before Redis/FCM I/O | `application.yaml`, `NotificationPushService.java` |

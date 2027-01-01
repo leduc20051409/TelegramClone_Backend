@@ -17,7 +17,7 @@ spring:
       port: 6379
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: true
     properties:
       hibernate:
@@ -34,3 +34,11 @@ jwt:
 logging:
   level:
     com.leanhduc.telegramclone.aop: DEBUG
+
+management:
+  server:
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
+    port: ${MANAGEMENT_PORT:8081}
+  endpoint:
+    health:
+      show-details: always
